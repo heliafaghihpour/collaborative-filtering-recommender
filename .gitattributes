@@ -1,0 +1,2 @@
+# Do not count the notebook in GitHub's language label
+*.ipynb linguist-documentation
