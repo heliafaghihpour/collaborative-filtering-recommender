@@ -1,40 +1,66 @@
 # Collaborative Filtering Recommender
 
-A small notebook that predicts how a user would rate an item they have not rated yet, using PyTorch and pandas. It shows each step of collaborative filtering on a sample small enough to check by hand.
-
-## How it works
-
-1. Build a user × item matrix from the known ratings.
-2. Measure the cosine similarity between users, and between items.
-3. Make two estimates for each missing rating:
-   - **User-based:** what similar users gave this item
-   - **Item-based:** what this user gave to similar items
-4. Average the two estimates. If there are no similar ratings to learn from, use a neutral 3.5.
+Predicts how a user would rate an item they have not rated yet, by comparing their ratings with everyone else's. It contains three recommenders written in C++ from scratch, without any libraries beyond the standard one, and a small Python notebook that shows the method step by step.
 
 ## Results
 
-| User | Item | User-based | Item-based | Prediction |
-|---:|---:|---:|---:|---:|
-| 1 | 103 | 2.0 | 5.0 | **3.5** |
-| 2 | 104 | – | – | **3.5** (default) |
-| 3 | 101 | 5.0 | 5.0 | **5.0** |
+Tested on 1,000 held-out ratings, using 30,308 training ratings from 330 users on 325 items. Ratings run from 0.5 to 4.5, and lower error is better.
 
-User 2 and user 3, the only person who rated item 104, have no items in common. That leaves nothing to compare, so the default is used.
+| Method | File | RMSE | MAE |
+| --- | --- | ---: | ---: |
+| **Hybrid, mean-centred** | [`hybrid_mean_centered.cpp`](cpp/hybrid_mean_centered.cpp) | **0.931** | **0.732** |
+| Hybrid, plain cosine | [`hybrid_cosine.cpp`](cpp/hybrid_cosine.cpp) | 0.963 | 0.764 |
+| User-based, 75 nearest neighbours | [`user_knn.cpp`](cpp/user_knn.cpp) | 0.982 | 0.782 |
+| Baseline: the item's average rating | – | 0.987 | 0.789 |
+
+Each method takes well under a second on this data.
+
+## How it works
+
+1. Build a user × item table from the known ratings.
+2. Measure the cosine similarity between users and between items.
+3. Predict a missing rating from similar users (user-based) and from similar items (item-based).
+4. The hybrid versions average the two predictions.
+
+The best version first subtracts each user's and each item's average rating. Some people rate everything high and others rate everything low, so this compares what they prefer instead of how generous they are.
 
 ## Run it
+
+You need a C++17 compiler. `evaluate.py` needs only Python 3.
+
+```bash
+cd cpp
+g++ -O2 -std=c++17 hybrid_mean_centered.cpp -o hybrid_mean_centered
+./hybrid_mean_centered sample_data.txt > predictions.txt
+python evaluate.py sample_data.txt predictions.txt
+```
+
+The input has a training part (`user item rating`) and a test part (`user item`, plus the real rating if you want to use `evaluate.py`):
+
+```
+train dataset
+1 101 5.0
+1 102 3.0
+test dataset
+2 101 4.5
+```
+
+`sample_data.txt` is a tiny made-up example. The dataset behind the results came with a university course, so it is not included here.
+
+## Python notebook
+
+[`recommendation_system.ipynb`](recommendation_system.ipynb) runs the plain cosine hybrid with PyTorch and pandas on 6 ratings, small enough to check by hand. GitHub shows it with its results. To run it yourself:
 
 ```bash
 pip install -r requirements.txt
 jupyter notebook recommendation_system.ipynb
 ```
 
-GitHub also shows the notebook with its results, so you can read it without installing anything.
-
 ## Limitations
 
-- The sample has only 3 users, 4 items and 6 ratings. It demonstrates the method, and says nothing about accuracy on real data.
-- Ratings are not adjusted for users who generally rate high or low.
-- Unrated items count as 0 in the cosine similarity, which is simple but lowers the similarity between users who share few items.
+- It cannot say much about a new user or item without ratings, and falls back to a neutral value.
+- Every pair of users and items is compared in the hybrid versions, so they would be slow and use a lot of memory on much larger data.
+- Results come from one fixed train/test split. The 75 neighbours were not tuned here.
 
 ## Author
 
